@@ -420,3 +420,21 @@ def test_doctor_explains_the_linux_route_and_its_limits(monkeypatch, capsys):
     out = capsys.readouterr().out
     assert "too" in out and "slow" in out
     assert "Use a Windows VPS" in out
+
+
+def test_start_here_explains_which_terminal_to_use():
+    """The single most common point of confusion: host vs guest shell."""
+    from pathlib import Path
+    doc = (Path(__file__).resolve().parents[1] / "START_HERE.md").read_text()
+    assert "Which window do I type in" in doc
+    assert "The Mac has no PowerShell" in doc
+    assert "PS C:" in doc                      # shows what a PowerShell prompt looks like
+    assert "Windows VM" in doc and "Terminal" in doc
+
+
+def test_oracle_doc_warns_that_it_is_cloud_only():
+    """A local VirtualBox VM has no reclamation policy; do not scare people."""
+    from pathlib import Path
+    doc = (Path(__file__).resolve().parents[1] / "ORACLE_CLOUD.md").read_text()
+    assert "no 7-day expiry" in doc
+    assert "VirtualBox application on your own computer" in doc

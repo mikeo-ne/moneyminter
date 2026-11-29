@@ -31,6 +31,51 @@ already have.
 
 ---
 
+## Which window do I type in?
+
+This trips up everyone. There are **two different computers** involved and each
+has its own terminal. The commands are not interchangeable.
+
+```
+┌───────────────────────────────┐      ┌───────────────────────────────┐
+│  YOUR MAC                     │      │  THE WINDOWS VM               │
+│  (the host)                   │      │  (inside VirtualBox)          │
+│                               │      │                               │
+│  Terminal (zsh)               │      │  PowerShell                   │
+│  ~ %                          │      │  PS C:\Users\you>            │
+│                               │      │                               │
+│  • git clone                  │      │  • python -m moneyminter ...  │
+│  • installing VirtualBox      │      │  • pip install MetaTrader5    │
+│  • sysctl -n machdep...       │      │  • MetaTrader 5 is installed  │
+│                               │      │    HERE, not on the Mac       │
+│  MT5 IS NOT HERE              │      │  THE BOT RUNS HERE            │
+└───────────────────────────────┘      └───────────────────────────────┘
+```
+
+| You want to… | Window |
+|---|---|
+| Create the VM, download the ISO | Mac — VirtualBox app (a GUI, not a terminal) |
+| Check the Mac's chip | Mac — **Terminal** |
+| Install MetaTrader 5 | **Windows VM** — double-click the installer |
+| `pip install MetaTrader5` | **Windows VM** — PowerShell |
+| `python -m moneyminter connect` / `live` | **Windows VM** — PowerShell |
+| `python -m moneyminter demo` (offline) | either — it needs no broker |
+
+**The Mac has no PowerShell.** It has Terminal, and the shell prompt looks like
+`~ %` or `~ $`. PowerShell prompts look like `PS C:\Users\YourName>`.
+
+Everything prefixed `python -m moneyminter` in this repo belongs in the **Windows
+VM** for the MT5 paths. Macros don't exist here — if `python` is not found on the
+Mac, that is expected.
+
+### Bypassing PowerShell's script block
+
+Windows refuses to run downloaded scripts by default. That is what
+`Set-ExecutionPolicy -Scope Process -Bypass -Force` is for — it affects **only
+that one PowerShell window** and only until you close it. It does not weaken the
+machine. If you prefer, run the equivalent commands by hand; the script is just
+a convenience.
+
 ## Path 1 — Windows VM + bot, both in VirtualBox
 
 ### Step 1. Create the Windows VM
@@ -42,12 +87,19 @@ VirtualBox → **New**
 | Name | `MT5` |
 | ISO | Windows 10 or 11 **x64** ISO ([microsoft.com](https://www.microsoft.com/software-download/windows11)) |
 | Type/Version | Microsoft Windows / Windows 10 (64-bit) |
-| Memory | 4096 MB (your host has enough; 2048 works but is tight with Kali also running) |
+| Memory | **4096 MB** if the Mac has 8 GB or more, else 2048 MB |
 | Processors | 2 |
 | Disk | 40 GB, dynamically allocated |
 
-> **Give it 4 GB of RAM.** Your Kali VM is using 2048 MB and both will run at
-> once. If the Mac feels starved, shut Kali down while installing Windows.
+> **Check your Mac's RAM first:** Apple menu → About This Mac. A 2017 MacBook
+> may have only 8 GB, some have 16 GB. You cannot give a VM memory the Mac does
+> not have.
+>
+> - **16 GB host** → give Windows **4096 MB**, and shut Kali down while you
+>   install (two VMs at once on 16 GB is fine, three is not).
+> - **8 GB host** → give Windows **2048–3072 MB** and **shut the Kali VM down
+>   completely** while Windows runs. Running both will make the Mac swap and both
+>   VMs feel broken.
 
 ### Step 2. Install Windows, then MT5
 
@@ -103,6 +155,74 @@ python -m moneyminter live --symbols EURUSD GBPUSD --timeframe M5 `
 **That's it — that is the bot working on trades.**
 
 ---
+
+## About "7 day" expiries — three different things
+
+You have probably seen several 7-day warnings. They are unrelated, and only one
+of them actually stops you. In order:
+
+### 1. Windows not activated — not an expiry, just a nag
+
+Windows installs without a product key and keeps working. You get a watermark in
+the corner and you cannot change the wallpaper. It does **not** stop, deactivate,
+or shut down. You can run MetaTrader 5 and Python on it indefinitely.
+
+To register properly: install the key with `slmgr /ipk <key>` then
+`slmgr /ato`, or **Settings → System → Activation** and enter a Windows 10/11 Pro
+key. If you do buy one, buy **Pro, x64** — not a "Home" key if you plan to use
+RDP, and never an ARM key.
+
+> A legitimately cheap option: a **Windows 10 Pro** key is far cheaper than 11
+> and completely sufficient here.
+
+### 2. The Exness demo account — real, and it's about *inactivity*
+
+This is the one that will genuinely bite you on a multi-week test. MetaTrader
+demo accounts are archived after a period of **inactivity** (commonly around 30
+days without a login), and some servers expire demos on a fixed schedule.
+
+Your bot logs in constantly, so while it runs the account stays alive. Two
+practical consequences:
+
+- **If you stop for a month, the demo may be gone.** Don't leave a "finished"
+  test sitting; download the history and journal before you park it.
+- **If the account is closed under you mid-run**, MT5 reports an authorisation
+  failure and the bot will report `initialize() failed` / reconnect errors. Open
+  a fresh demo (**File → Open an Account → Exness → demo**) and update the login
+  in your command or `MM_` environment.
+
+There is no way to extend it — it is the broker's policy, not ours.
+
+### 3. Oracle Cloud VM reclamation — only for cloud.oracle.com
+
+If your instance has a **public IP** and appears at
+<https://cloud.oracle.com> → Compute → Instances, then it is a cloud instance and
+Oracle reclaims **idle** Always Free instances after about 7 days, measured on
+CPU/network usage. A trading bot is nearly idle, so this can happen.
+
+**Fix:** upgrade the account to **Pay As You Go** (Billing → Upgrade). You keep
+the same Always Free allowance and normally pay **$0**, but the reclamation
+policy no longer applies. This is the standard fix and does not require spending
+anything if you stay within the free limits.
+
+**If your VM lives in the Oracle VirtualBox application on your Mac, none of
+this applies.** It expires when you delete it, and nothing else.
+
+### The expiry that does exist and nobody warns you about
+
+`mt5server.exe` is a plain process. It dies when Windows reboots and does not
+come back by itself. For a long test, make it a scheduled task:
+
+```powershell
+# in the Windows VM, PowerShell as Administrator
+$action  = New-ScheduledTaskAction -Execute "C:\Users\you\mt5server.exe" -Argument "--port 18812"
+$trigger = New-ScheduledTaskTrigger -AtStartup
+Register-ScheduledTask -TaskName "MT5 bridge" -Action $action -Trigger $trigger -RunLevel Highest
+```
+
+And the bot itself: if you close the PowerShell window, it stops. Use `tmux`
+(Linux) or run it in a scheduled task / `nssm` (Windows) for anything longer than
+a session.
 
 ## Path 2 — Kali runs the bot, Windows VM executes
 

@@ -1,5 +1,14 @@
 # Connecting the bot to an Oracle Cloud VM
 
+> **Is this your situation?** If you created the VM in the **Oracle VirtualBox
+> application on your own computer**, this file does not apply to you. That is a
+> local virtual machine, not Oracle Cloud: it has **no 7-day expiry**, **no
+> security lists**, and **no billing**. Use [START_HERE.md](START_HERE.md)
+> instead — and ignore the "reclamation" section below entirely.
+>
+> This file is for instances created at <https://cloud.oracle.com> with a
+> **public IP address**, which do have those things.
+
 Oracle Cloud gives you an x86-64 Linux VM for free at the "Always Free" tier.
 That is enough to run the robot — **but only if you set it up in the right
 order**, because Oracle's networking and image defaults are the two things that
@@ -260,6 +269,12 @@ Then open `http://<oracle-public-ip>:8000` on your phone. See
 | `pip install` killed / no space | Free tier boot volume is small | `df -h`; resize the block volume in the console |
 | Bridge connects then drops | MT5 terminal on the other machine closed | Keep it logged in; demo accounts expire after ~30 days idle |
 | `Connection refused` on 18812 | Bridge not running | Start `mt5server.exe`; `ss -ltnp` to confirm |
+
+### Important: this section is Cloud-only
+
+Everything below applies to instances at **cloud.oracle.com**. A VM you made in
+the VirtualBox application is unaffected — it lives on your disk and stays until
+you delete it.
 
 ### The reclamation one deserves emphasis
 
