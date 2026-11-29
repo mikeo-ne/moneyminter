@@ -42,6 +42,10 @@ pip install -r requirements.txt
 > **On an Android phone?** The robot cannot run on Android (MT5's mobile app has
 > no API) — but it makes an excellent dashboard. See **[ANDROID.md](ANDROID.md)**.
 
+> **On a cloud VM (Oracle, AWS, DigitalOcean)?** See
+> **[ORACLE_CLOUD.md](ORACLE_CLOUD.md)** for the security-list rules and the
+> always-on setup.
+
 > **On Windows?** One command sets everything up:
 > `.\deploy\setup-windows.ps1` (PowerShell as Administrator). See
 > **[WINDOWS_VM.md](WINDOWS_VM.md)**.

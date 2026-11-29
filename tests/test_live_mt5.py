@@ -185,8 +185,10 @@ def test_unreachable_bridge_explains_how_to_start_it():
     from moneyminter.live.mt5_broker import MT5Error, _import_mt5
     with pytest.raises(MT5Error) as e:
         _import_mt5(host="127.0.0.1", port=19998)
-    assert "Could not reach the MT5 bridge" in str(e.value)
-    assert "mt5linux" in str(e.value)
+    msg = str(e.value)
+    # the message is now specific: nothing listening here, so name the process
+    assert "nothing is listening on port 19998" in msg
+    assert "mt5server.exe" in msg
 
 
 @pytest.mark.parametrize("backend", ["local", "mac"])
@@ -635,8 +637,7 @@ def test_bridge_error_names_the_actual_server_binary():
         mb._connect_rpyc("127.0.0.1", 18999)
     msg = str(err.value)
     assert "mt5server.exe" in msg
-    assert "python -m mt5linux" not in msg
-    assert "--mt5-host" in msg
+    assert "python -m mt5linux" not in msg      # that module does not exist
 
 
 def test_windows_installer_exists_and_checks_for_arm():
@@ -648,3 +649,35 @@ def test_windows_installer_exists_and_checks_for_arm():
     assert "MetaTrader5" in script and "mt5server" in script
     # it must not leave a broken env behind silently
     assert "pip install --quiet" in script
+
+
+def test_bridge_error_distinguishes_refused_from_timeout():
+    """'Could not reach the bridge' hid four different problems.
+
+    On a cloud VM the security list is the usual cause, and telling someone to
+    'start the bridge' when it is running is worse than saying nothing.
+    """
+    import pytest
+    import moneyminter.live.mt5_broker as mb
+
+    # Drive the classifier directly: a test must not depend on what the
+    # sandbox's network happens to do with TEST-NET addresses.
+    def explain(state, host="10.0.0.5"):
+        with __import__("unittest.mock", fromlist=["patch"]).patch.object(
+                mb, "_probe_tcp", lambda *a, **k: state):
+            return mb._explain_bridge_failure(host, 18812, Exception("x"))
+
+    refused = explain("refused")
+    assert "nothing is listening on port 18812" in refused
+    assert "netstat" in refused and "mt5server.exe" in refused
+
+    timeout = explain("timeout")
+    assert "did not answer" in timeout
+    assert "Security List" in timeout and "0.0.0.0/0" in timeout
+    assert "ufw" in timeout                      # guest firewall too
+
+    dns = explain("dns", host="nope.invalid")
+    assert "does not resolve" in dns and "PUBLIC IP" in dns
+
+    unreachable = explain("unreachable")
+    assert "not routable" in unreachable

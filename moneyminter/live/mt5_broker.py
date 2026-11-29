@@ -320,6 +320,78 @@ def _explain_init_failure(exc: Exception) -> str:
     return f"Could not start the MT5 bridge: {text}"
 
 
+def _probe_tcp(host: str, port: int, timeout: float = 6.0) -> str:
+    """Classify a TCP connect attempt so the error message can be specific."""
+    import socket
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return "open"
+    except socket.gaierror:
+        return "dns"
+    except (socket.timeout, TimeoutError):
+        return "timeout"
+    except ConnectionRefusedError:
+        return "refused"
+    except OSError as exc:
+        text = str(exc).lower()
+        if "unreachable" in text or "no route" in text:
+            return "unreachable"
+        return "reset"
+    return "unknown"
+
+
+def _explain_bridge_failure(host: str, port: int, exc: Exception) -> str:
+    """Turn a failed RPyC connection into the specific next action.
+
+    "Could not reach the bridge" hides four different problems, and on a cloud
+    VM (Oracle, AWS, Azure) the security list is usually the culprit long before
+    anything in this codebase is.
+    """
+    state = _probe_tcp(host, port)
+    common = (
+        "\nThe bridge is a separate server process that must run NEXT TO\n"
+        "MetaTrader 5 and re-expose its API over RPyC:\n"
+        "  Windows    : mt5server.exe --port 18812   (mt5linux releases)\n"
+        "  Linux+Wine : wine mt5server.exe --port 18812   (same WINEPREFIX as MT5)\n"
+        "  Docker     : docker compose up   (siliconmetatrader5, port 8001)\n"
+    )
+    if state == "dns":
+        return (f"The hostname {host!r} does not resolve.\n"
+                "A cloud VM needs its PUBLIC IP or public hostname, not its\n"
+                "private 10.x address." + common)
+    if state == "refused":
+        return (f"Host {host} answered, but nothing is listening on port {port}.\n"
+                "The network path is fine, so this is the bridge process itself:\n"
+                "not running, crashed, or on a different port.\n"
+                f"  Check on the VM:  netstat -an | findstr {port}     (Windows)\n"
+                f"                    ss -ltnp | grep {port}           (Linux)"
+                + common)
+    if state == "timeout":
+        return (
+            f"Host {host} did not answer on port {port} within 6s — traffic is\n"
+            "being dropped rather than refused. In order of likelihood:\n"
+            "  1. CLOUD firewall / Security List. Oracle: Networking > Virtual Cloud\n"
+            "     Networks > your VCN > Security Lists > Default Security List >\n"
+            f"     Add Ingress Rule: source 0.0.0.0/0, TCP, destination port {port}.\n"
+            "  2. GUEST firewall. Windows Defender, or ufw/iptables/firewalld:\n"
+            f"     Windows: New-NetFirewallRule -DisplayName 'MT5 bridge' `\n"
+            f"              -Direction Inbound -Protocol TCP -LocalPort {port} -Action Allow\n"
+            f"     Linux:   sudo ufw allow {port}/tcp     (or firewalld --add-port)\n"
+            "  3. Wrong address: you must use the VM's public IP from outside.\n"
+            "  4. The VM is stopped or was reclaimed (cloud VMs bill only while\n"
+            "     running, and Oracle reclaims idle free-tier instances).\n"
+            "  5. Oracle free tier: a public subnet with no Internet Gateway or\n"
+            "     route table entry behaves exactly like this."
+            + common +
+            f"\nOn the VM, prove the bridge is up locally first:\n"
+            f"     curl -s --max-time 3 telnet://127.0.0.1:{port} ; echo $?")
+    if state == "unreachable":
+        return (f"Host {host} is not routable from here. From outside a cloud VM\n"
+                "this is the security list or a missing Internet Gateway; see the\n"
+                "timeout advice below." + common)
+    return (f"Could not reach the MT5 bridge at {host}:{port} ({exc})." + common)
+
+
 def _import_mt5(host: Optional[str] = None, port: int = 18812, backend: str = "auto"):
     """Return a MetaTrader5-compatible module.
 
@@ -370,16 +442,7 @@ def _connect_rpyc(host: str, port: int):
     try:
         conn = rpyc.classic.connect(host, port)
     except Exception as exc:  # noqa: BLE001
-        raise MT5Error(
-            f"Could not reach the MT5 bridge at {host}:{port} ({exc}).\n"
-            "The bridge is a server process that sits next to MetaTrader 5 and\n"
-            "re-exposes its API over RPyC. Start it ON the MT5 machine:\n"
-            "  Windows    : mt5server.exe --port 18812   (from mt5linux releases)\n"
-            "  Linux+Wine : wine mt5server.exe --port 18812   (with MT5 in the same prefix)\n"
-            "  Apple M    : docker compose up   (siliconmetatrader5, port 8001)\n"
-            "Then allow inbound TCP 18812 through that machine's firewall, and\n"
-            "confirm from here:  python -m moneyminter connect --mt5-host <ip>"
-        ) from exc
+        raise MT5Error(_explain_bridge_failure(host, port, exc)) from exc
     log.info("Connected to remote MT5 bridge at %s:%s", host, port)
     mt5 = conn.modules.MetaTrader5
     mt5._mm_rpyc_conn = conn   # keep a reference so the socket stays open
