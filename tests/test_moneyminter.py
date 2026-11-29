@@ -437,4 +437,6 @@ def test_oracle_doc_warns_that_it_is_cloud_only():
     from pathlib import Path
     doc = (Path(__file__).resolve().parents[1] / "ORACLE_CLOUD.md").read_text()
     assert "no 7-day expiry" in doc
-    assert "VirtualBox application on your own computer" in doc
+    # the sentence wraps across a line break in the markdown source
+    assert "VirtualBox" in doc and "on your own computer" in doc
+    assert "cloud.oracle.com" in doc
