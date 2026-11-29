@@ -340,6 +340,31 @@ def _probe_tcp(host: str, port: int, timeout: float = 6.0) -> str:
     return "unknown"
 
 
+def _virtualbox_nat_hint(host: str) -> str:
+    """Explain VirtualBox's NAT addressing, which looks like a broken network.
+
+    A guest VM on VirtualBox's default NAT cannot be reached by address from the
+    host or from another guest: it is behind a one-way NAT. The host is reachable
+    from inside a guest as 10.0.2.2, and reaching a *guest* at all requires a port
+    forwarding rule on its NAT adapter. Both look like a firewall problem.
+    """
+    h = (host or "").strip().lower()
+    if h in ("127.0.0.1", "localhost", "::1"):
+        return (
+            "NOTE: 127.0.0.1 means THIS machine. If the bridge is in a VirtualBox\n"
+            "VM, use 10.0.2.2 from inside a guest (VirtualBox's address for the\n"
+            "host), or add a port-forward rule, or switch the adapter to Bridged.\n"
+        )
+    if h.startswith("10.0.2.") or h.startswith("192.168.56."):
+        return (
+            "NOTE: this looks like a VirtualBox NAT / host-only address.\n"
+            "  From a guest, the HOST is 10.0.2.2.\n"
+            "  To reach a guest, add Settings > Network > Advanced > Port\n"
+            "  Forwarding on its NAT adapter, or switch it to Bridged Adapter.\n"
+        )
+    return ""
+
+
 def _explain_bridge_failure(host: str, port: int, exc: Exception) -> str:
     """Turn a failed RPyC connection into the specific next action.
 
@@ -354,7 +379,7 @@ def _explain_bridge_failure(host: str, port: int, exc: Exception) -> str:
         "  Windows    : mt5server.exe --port 18812   (mt5linux releases)\n"
         "  Linux+Wine : wine mt5server.exe --port 18812   (same WINEPREFIX as MT5)\n"
         "  Docker     : docker compose up   (siliconmetatrader5, port 8001)\n"
-    )
+        + _virtualbox_nat_hint(host))
     if state == "dns":
         return (f"The hostname {host!r} does not resolve.\n"
                 "A cloud VM needs its PUBLIC IP or public hostname, not its\n"

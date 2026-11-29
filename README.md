@@ -42,6 +42,10 @@ pip install -r requirements.txt
 > **On an Android phone?** The robot cannot run on Android (MT5's mobile app has
 > no API) — but it makes an excellent dashboard. See **[ANDROID.md](ANDROID.md)**.
 
+> **Not sure where to start?** **[START_HERE.md](START_HERE.md)** is a numbered
+> walkthrough for the exact setup this repo was tested against (Intel Mac +
+> VirtualBox + Windows VM / Kali VM).
+
 > **On a cloud VM (Oracle, AWS, DigitalOcean)?** See
 > **[ORACLE_CLOUD.md](ORACLE_CLOUD.md)** for the security-list rules and the
 > always-on setup.

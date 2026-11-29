@@ -681,3 +681,21 @@ def test_bridge_error_distinguishes_refused_from_timeout():
 
     unreachable = explain("unreachable")
     assert "not routable" in unreachable
+
+
+def test_virtualbox_nat_addresses_get_a_specific_hint():
+    """A guest behind VirtualBox NAT looks exactly like a firewall problem."""
+    import moneyminter.live.mt5_broker as mb
+
+    guest = mb._virtualbox_nat_hint("10.0.2.15")
+    assert "10.0.2.2" in guest and "Bridged" in guest
+    assert "Port" in guest and "Forwarding" in guest
+
+    loop = mb._virtualbox_nat_hint("127.0.0.1")
+    assert "THIS machine" in loop
+
+    assert mb._virtualbox_nat_hint("203.0.113.9") == ""
+
+    # the hint must be ADDED to the bridge advice, never replace it
+    msg = mb._explain_bridge_failure("10.0.2.15", 18812, Exception("x"))
+    assert "mt5server.exe" in msg and "Bridged" in msg
